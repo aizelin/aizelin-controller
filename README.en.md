@@ -1,0 +1,29 @@
+# aizelin-controller
+
+[Français](README.md) · **English**
+
+Aizelin project 4: a safety filter for a cart on a track, proved in Rocq, in bedrock2 (RV32IM). [Apache-2.0](LICENSE) license.
+
+## Status
+`spec/Controller.v`: integer model (plant, stopping distance, filter) and proofs, axiom-free:
+- `filter_safe`, `run_in_track`: whatever the nominal command and the admissible disturbance, the cart stays on the track.
+- `filter_minimal`: the filter intervenes only if some admissible disturbance would leave the invariant.
+- `safe_iff_viable`: the invariant is exactly the set of states from which a bounded control law can keep the track.
+
+`spec/TestController.v`: computed executions (`vm_compute`), and track departures for two weakened guards.
+
+`src/ControllerCode.v`: the filter in bedrock2, 241 RV32IM instructions (964 bytes). Conformance proof: `proofs/CtlStep.v`.
+
+Details: [docs/conception.en.md](docs/conception.en.md).
+
+## Build
+On Linux or WSL, Rocq 9.2:
+- `bash scripts/build.sh`: model and model proofs.
+- `bash scripts/build-impl.sh`: bedrock2, with `DEPS` pointing to a built bedrock2 (commit f3d6551, with coqutil and riscv-coq).
+- `bash tools/test/run.sh`: cross test under qemu-user (18,000 steps identical to the model).
+
+## Limits
+Discrete model: no continuous dynamics, sensor latency or noise. Parameters are bounded for 32-bit arithmetic (L ≤ 32767, U ≤ 8191). The chain stops at the bedrock2 code and the verified compiler; no execution on the Aizelin processor itself.
+
+## License
+[Apache License 2.0](LICENSE): free use, including commercial; patent license included.

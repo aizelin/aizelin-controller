@@ -1,29 +1,29 @@
 # aizelin-controller
 
-**Français** · [English](README.en.md)
+[Français](README.fr.md) · **English**
 
-Projet 4 d'Aizelin : un filtre de sûreté pour un chariot sur une piste, prouvé en Rocq, en bedrock2 (RV32IM). Licence [Apache-2.0](LICENSE).
+Aizelin project 4: a safety filter for a cart on a track, proved in Rocq, in bedrock2 (RV32IM). [Apache-2.0](LICENSE) license.
 
-## État
-`spec/Controller.v` : modèle entier (plante, distance d'arrêt, filtre) et preuves, sans axiome, sous les hypothèses 0 ≤ D < U et 2·margin ≤ L (piste assez longue pour le repli, voir la conception) :
-- `filter_safe`, `run_in_track` : quelle que soit la commande nominale et la perturbation admissible, un pas filtré conserve l'invariant, et un chariot parti du repos sur la piste y reste.
-- `filter_minimal` : le filtre n'intervient que si une perturbation admissible ferait sortir de l'invariant.
-- `safe_iff_viable` : l'invariant est exactement l'ensemble des états d'où une loi de commande bornée peut tenir la piste.
+## Status
+`spec/Controller.v`: integer model (plant, stopping distance, filter) and proofs, axiom-free, under the hypotheses 0 ≤ D < U and 2·margin ≤ L (track long enough for the fallback, see the design document):
+- `filter_safe`, `run_in_track`: whatever the nominal command and the admissible disturbance, a filtered step preserves the invariant, and a cart starting at rest on the track stays on it.
+- `filter_minimal`: the filter intervenes only if some admissible disturbance would leave the invariant.
+- `safe_iff_viable`: the invariant is exactly the set of states from which a bounded control law can keep the track.
 
-`spec/TestController.v` : exécutions calculées (`vm_compute`), et sorties de piste pour deux gardes affaiblies.
+`spec/TestController.v`: computed executions (`vm_compute`), and track departures for two weakened guards.
 
-`src/ControllerCode.v` : le filtre en bedrock2, 241 instructions RV32IM (964 octets). Preuve de conformité : `proofs/CtlStep.v`.
+`src/ControllerCode.v`: the filter in bedrock2, 241 RV32IM instructions (964 bytes). Conformance proof: `proofs/CtlStep.v`.
 
-Détails : [docs/conception.md](docs/conception.md).
+Details: [docs/conception.en.md](docs/conception.en.md).
 
-## Compilation
-Sous Linux ou WSL, Rocq 9.2 :
-- `bash scripts/build.sh` : modèle et preuves du modèle.
-- `bash scripts/build-impl.sh` : bedrock2, avec `DEPS` pointant un bedrock2 construit (commit f3d6551, avec coqutil et riscv-coq).
-- `bash tools/test/run.sh` : test croisé sous qemu-user (18 000 pas identiques au modèle).
+## Build
+On Linux or WSL, Rocq 9.2:
+- `bash scripts/build.sh`: model and model proofs.
+- `bash scripts/build-impl.sh`: bedrock2, with `DEPS` pointing to a built bedrock2 (commit f3d6551, with coqutil and riscv-coq).
+- `bash tools/test/run.sh`: cross test under qemu-user (18,000 steps identical to the model).
 
-## Limites
-Modèle discret : pas de dynamique continue, de latence ni de bruit de capteur. Paramètres bornés pour l'arithmétique 32 bits (L ≤ 32767, U ≤ 8191). Les théorèmes portent sur le code bedrock2 ; le théorème de correction du compilateur n'est pas instancié sur ce filtre (le binaire n'est pas couvert). Pas d'exécution sur le processeur Aizelin lui-même.
+## Limits
+Discrete model: no continuous dynamics, sensor latency or noise. Parameters are bounded for 32-bit arithmetic (L ≤ 32767, U ≤ 8191). The theorems are about the bedrock2 code; the compiler correctness theorem is not instantiated on this filter (the binary is not covered). No execution on the Aizelin processor itself.
 
-## Licence
-[Apache License 2.0](LICENSE) : usage libre, y compris commercial ; licence de brevets incluse.
+## License
+[Apache License 2.0](LICENSE): free use, including commercial; patent license included.

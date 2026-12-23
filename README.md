@@ -5,8 +5,8 @@
 Projet 4 d'Aizelin : un filtre de sûreté pour un chariot sur une piste, prouvé en Rocq, en bedrock2 (RV32IM). Licence [Apache-2.0](LICENSE).
 
 ## État
-`spec/Controller.v` : modèle entier (plante, distance d'arrêt, filtre) et preuves, sans axiome :
-- `filter_safe`, `run_in_track` : quelle que soit la commande nominale et la perturbation admissible, le chariot reste sur la piste.
+`spec/Controller.v` : modèle entier (plante, distance d'arrêt, filtre) et preuves, sans axiome, sous les hypothèses 0 ≤ D < U et 2·margin ≤ L (piste assez longue pour le repli, voir la conception) :
+- `filter_safe`, `run_in_track` : quelle que soit la commande nominale et la perturbation admissible, un pas filtré conserve l'invariant, et un chariot parti du repos sur la piste y reste.
 - `filter_minimal` : le filtre n'intervient que si une perturbation admissible ferait sortir de l'invariant.
 - `safe_iff_viable` : l'invariant est exactement l'ensemble des états d'où une loi de commande bornée peut tenir la piste.
 
@@ -23,7 +23,7 @@ Sous Linux ou WSL, Rocq 9.2 :
 - `bash tools/test/run.sh` : test croisé sous qemu-user (18 000 pas identiques au modèle).
 
 ## Limites
-Modèle discret : pas de dynamique continue, de latence ni de bruit de capteur. Paramètres bornés pour l'arithmétique 32 bits (L ≤ 32767, U ≤ 8191). La chaîne s'arrête au code bedrock2 et au compilateur prouvé ; pas d'exécution sur le processeur Aizelin lui-même.
+Modèle discret : pas de dynamique continue, de latence ni de bruit de capteur. Paramètres bornés pour l'arithmétique 32 bits (L ≤ 32767, U ≤ 8191). Les théorèmes portent sur le code bedrock2 ; le théorème de correction du compilateur n'est pas instancié sur ce filtre (le binaire n'est pas couvert). Pas d'exécution sur le processeur Aizelin lui-même.
 
 ## Licence
 [Apache License 2.0](LICENSE) : usage libre, y compris commercial ; licence de brevets incluse.

@@ -1,8 +1,27 @@
+<div align="center">
+
 # aizelin-controller
 
 **Français** · [English](README.md)
 
-Projet 4 d'Aizelin : un filtre de sûreté pour un chariot sur une piste, prouvé en Rocq, en bedrock2 (RV32IM). Licence [Apache-2.0](LICENSE).
+**Un filtre de sûreté pour un chariot sur une piste, prouvé en Rocq.**<br/>
+Quelles que soient la commande et la perturbation admise, le chariot reste sur la piste (dans le modèle).
+
+[![Licence : Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue)](LICENSE)
+![Rocq: 9.2](https://img.shields.io/badge/Rocq-9.2-c2410c)
+![RV32IM: bedrock2](https://img.shields.io/badge/RV32IM-bedrock2-283272)
+
+[Comment ça marche](#comment-ça-marche) · [État](#état) · [Compilation](#compilation) · [Limites](#limites)
+
+</div>
+
+---
+
+## Comment ça marche
+
+<p align="center">
+  <img alt="aizelin-controller : la commande nominale passe par un filtre de sûreté prouvé sur un modèle entier ; son code bedrock2 est prouvé conforme ; le binaire n'est pas couvert par les théorèmes" src="docs/img/how-it-works.fr.svg" width="640">
+</p>
 
 ## État
 `spec/Controller.v` : modèle entier (plante, distance d'arrêt, filtre) et preuves, sans axiome, sous les hypothèses 0 ≤ D < U et 2·margin ≤ L (piste assez longue pour le repli, voir la conception) :

@@ -1,8 +1,27 @@
+<div align="center">
+
 # aizelin-controller
 
 [Français](README.fr.md) · **English**
 
-Aizelin project 4: a safety filter for a cart on a track, proved in Rocq, in bedrock2 (RV32IM). [Apache-2.0](LICENSE) license.
+**A safety filter for a cart on a track, proved in Rocq.**<br/>
+Whatever the nominal command and the admissible disturbance, the cart stays on the track (in the model).
+
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+![Rocq: 9.2](https://img.shields.io/badge/Rocq-9.2-c2410c)
+![RV32IM: bedrock2](https://img.shields.io/badge/RV32IM-bedrock2-283272)
+
+[How it works](#how-it-works) · [Status](#status) · [Build](#build) · [Limits](#limits)
+
+</div>
+
+---
+
+## How it works
+
+<p align="center">
+  <img alt="aizelin-controller: the nominal command goes through a safety filter proved on an integer model; its bedrock2 code is proved to conform; the binary is not covered by the theorems" src="docs/img/how-it-works.en.svg" width="640">
+</p>
 
 ## Status
 `spec/Controller.v`: integer model (plant, stopping distance, filter) and proofs, axiom-free, under the hypotheses 0 ≤ D < U and 2·margin ≤ L (track long enough for the fallback, see the design document):

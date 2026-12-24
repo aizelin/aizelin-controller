@@ -39,10 +39,12 @@ Détails : [docs/conception.md](docs/conception.md).
 Sous Linux ou WSL, Rocq 9.2 :
 - `bash scripts/build.sh` : modèle et preuves du modèle.
 - `bash scripts/build-impl.sh` : bedrock2, avec `DEPS` pointant un bedrock2 construit (commit f3d6551, avec coqutil et riscv-coq).
-- `bash tools/test/run.sh` : test croisé sous qemu-user (18 000 pas identiques au modèle).
+- `bash tools/test/run.sh` : test croisé sous qemu-user (C émis par bedrock2 et compilé par gcc ; 18 000 pas identiques à une réécriture Python du modèle).
 
 ## Limites
-Modèle discret : pas de dynamique continue, de latence ni de bruit de capteur. Paramètres bornés pour l'arithmétique 32 bits (L ≤ 32767, U ≤ 8191). Les théorèmes portent sur le code bedrock2 ; le théorème de correction du compilateur n'est pas instancié sur ce filtre (le binaire n'est pas couvert). Pas d'exécution sur le processeur Aizelin lui-même.
+Modèle discret, sûreté aux seuls instants d'échantillonnage : pas de dynamique continue, de latence ni de bruit de capteur. Paramètres bornés pour l'arithmétique 32 bits (L ≤ 32767, U ≤ 8191). Les théorèmes portent sur le code bedrock2 ; le théorème de correction du compilateur n'est pas instancié sur ce filtre (le binaire n'est pas couvert). Cette version ne contient aucune exécution sur le processeur Aizelin.
+
+Les preuves ont été recompilées depuis un clone neuf pour cette version ; l'essai sur émulateur n'a pas été rejoué.
 
 ## Licence
 [Apache License 2.0](LICENSE) : usage libre, y compris commercial ; licence de brevets incluse.

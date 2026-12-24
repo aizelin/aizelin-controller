@@ -44,7 +44,7 @@ On Linux or WSL, Rocq 9.2:
 ## Limits
 Discrete model: safety holds at the sampling instants; no continuous dynamics, sensor latency or noise. Parameters are bounded for 32-bit arithmetic (L ≤ 32767, U ≤ 8191). The theorems are about the bedrock2 code; the compiler correctness theorem is not instantiated on this filter (the binary is not covered). This version contains no execution on the Aizelin processor.
 
-The proofs were rebuilt from a fresh clone for this release; the emulator test was not replayed.
+The proofs were rebuilt from a fresh clone for this release, and the emulator test was replayed.
 
 ## License
 [Apache License 2.0](LICENSE): free use, including commercial; patent license included.

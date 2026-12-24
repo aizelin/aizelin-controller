@@ -44,7 +44,7 @@ Sous Linux ou WSL, Rocq 9.2 :
 ## Limites
 Modèle discret, sûreté aux seuls instants d'échantillonnage : pas de dynamique continue, de latence ni de bruit de capteur. Paramètres bornés pour l'arithmétique 32 bits (L ≤ 32767, U ≤ 8191). Les théorèmes portent sur le code bedrock2 ; le théorème de correction du compilateur n'est pas instancié sur ce filtre (le binaire n'est pas couvert). Cette version ne contient aucune exécution sur le processeur Aizelin.
 
-Les preuves ont été recompilées depuis un clone neuf pour cette version ; l'essai sur émulateur n'a pas été rejoué.
+Les preuves ont été recompilées depuis un clone neuf pour cette version et l'essai sur émulateur a été rejoué.
 
 ## Licence
 [Apache License 2.0](LICENSE) : usage libre, y compris commercial ; licence de brevets incluse.

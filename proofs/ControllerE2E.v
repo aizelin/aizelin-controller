@@ -122,7 +122,171 @@ Definition ctl_run (p_funcs stack_hi ret_addr : word) :=
     compile_ext_call leak_ext_call compile_ext_call_correct0 ltac:(reflexivity)
     fs_ctl instrs_ctl finfo_ctl req_stack_ctl "ctl_step" p_funcs stack_hi ret_addr entry_ctl valid_ctl compile_ctl.
 
+(** * Octets en mémoire *)
+Lemma bytes_map (p : word) (bs : list byte) (m : mem32) : Z.of_nat (List.length bs) <= 2 ^ 32 ->
+  ptsto_bytes p bs m -> m = map.of_list_word_at p bs.
+Proof. intros Hl H. symmetry. exact (proj1 (array1_iff_eq_of_list_word_at (map := mem32) p bs Hl m) H). Qed.
+
+Lemma bytes_at (p : word) (bs : list byte) (i : Z) : 0 <= i < Z.of_nat (List.length bs) -> Z.of_nat (List.length bs) <= 2 ^ 32 ->
+  map.get (map.of_list_word_at (map := mem32) p bs) (Zmod.add p (bits.of_Z 32 i)) <> None.
+Proof.
+  intros Hi Hl. rewrite map.get_of_list_word_at; try exact _; try lia.
+  apply nth_error_Some. replace (Zmod.sub (Zmod.add p (bits.of_Z 32 i)) p) with (bits.of_Z 32 i) by ring.
+  rewrite bits.unsigned_of_Z, Z.mod_small by lia. lia.
+Qed.
+
 (** * Le théorème sur le binaire *)
+(** Forme générale : [bx] est du code supplémentaire en [px] (l'appelant), dont les octets restent exécutables ; la conclusion
+    donne de plus ce qu'il faut pour un appel suivant ([nextPc], xaddrs, registres définis, trace de fuite). *)
+Theorem ctl_step_binary_ext
+  (initial : RM) (p_funcs stack_lo stack_hi ret_addr st l um dm x v un u0 px : word) (bx : list byte) (R : mem32 -> Prop) :
+  (ptsto_bytes p_funcs binary_ctl * mem_available stack_lo stack_hi * words st [x; v; un; u0] * R * ptsto_bytes px bx)%sep
+    (getMem initial) ->
+  Z.of_nat (List.length bx) <= 2 ^ 32 ->
+  (forall i, 0 <= i < Z.of_nat (List.length binary_ctl) -> In (Zmod.add p_funcs (bits.of_Z 32 i)) (getXAddrs initial)) ->
+  (forall i, 0 <= i < Z.of_nat (List.length bx) -> In (Zmod.add px (bits.of_Z 32 i)) (getXAddrs initial)) ->
+  Zmod.unsigned p_funcs mod 4 = 0 ->
+  (* Pile : au moins [req_stack_ctl] mots, taille multiple de 4. *)
+  4 * req_stack_ctl <= Zmod.unsigned (Zmod.sub stack_hi stack_lo) ->
+  Zmod.unsigned (Zmod.sub stack_hi stack_lo) mod 4 = 0 ->
+  (* ABI : pc au point d'entrée, ra, sp, a0..a3, les 31 registres définis. *)
+  getPc initial = Zmod.add p_funcs (bits.of_Z 32 entry_ctl) ->
+  getNextPc initial = Zmod.add (getPc initial) (bits.of_Z 32 4) ->
+  map.get (getRegs initial) RegisterNames.ra = Some ret_addr ->
+  Zmod.unsigned ret_addr mod 4 = 0 ->
+  map.get (getRegs initial) RegisterNames.sp = Some stack_hi ->
+  map.get (getRegs initial) 10 = Some st ->
+  map.get (getRegs initial) 11 = Some l ->
+  map.get (getRegs initial) 12 = Some um ->
+  map.get (getRegs initial) 13 = Some dm ->
+  (forall r, 0 < r < 32 -> exists w, map.get (getRegs initial) r = Some w) ->
+  (* Champ fantôme de riscv-coq (trace de fuite), présent. *)
+  getTrace initial <> None ->
+  (* Physique : bornes du filtre et état de départ dans l'invariant. *)
+  0 <= Zmod.signed dm < Zmod.signed um -> Zmod.signed um <= 8191 -> 0 <= Zmod.signed l <= 32767 ->
+  2 * margin (Zmod.signed um) (Zmod.signed dm) <= Zmod.signed l ->
+  safe (Zmod.signed l) (Zmod.signed um) (Zmod.signed dm) (Zmod.signed x, Zmod.signed v) ->
+  exists (n : nat) (final : RM) (r : word),
+    (* [n] pas sans échec, puis retour à l'appelant. *)
+    steps n initial = Some final /\
+    getPc final = ret_addr /\
+    (* La sortie est celle du modèle. *)
+    Zmod.signed r = Controller.filter (Zmod.signed l) (Zmod.signed um) (Zmod.signed dm)
+                      (Zmod.signed x, Zmod.signed v) (Zmod.signed un) /\
+    (ptsto_bytes p_funcs binary_ctl * mem_available stack_lo stack_hi * words st [x; v; un; r] * R * ptsto_bytes px bx)%sep
+      (getMem final) /\
+    map.only_differ (getRegs initial) reg_class.caller_saved (getRegs final) /\
+    getLog final = getLog initial /\
+    (* Sûreté : commande admissible, et pour toute perturbation l'état suivant est dans l'invariant et sur la piste. *)
+    - Zmod.signed um <= Zmod.signed r <= Zmod.signed um /\
+    (forall d, - Zmod.signed dm <= d <= Zmod.signed dm ->
+       let s' := plant (Zmod.signed x, Zmod.signed v) (Zmod.signed r) d in
+       safe (Zmod.signed l) (Zmod.signed um) (Zmod.signed dm) s' /\ in_track (Zmod.signed l) s') /\
+    (* De quoi appeler de nouveau. *)
+    getNextPc final = Zmod.add ret_addr (bits.of_Z 32 4) /\
+    (forall i, 0 <= i < Z.of_nat (List.length binary_ctl) -> In (Zmod.add p_funcs (bits.of_Z 32 i)) (getXAddrs final)) /\
+    (forall i, 0 <= i < Z.of_nat (List.length bx) -> In (Zmod.add px (bits.of_Z 32 i)) (getXAddrs final)) /\
+    (forall r, 0 < r < 32 -> exists w, map.get (getRegs final) r = Some w) /\
+    getTrace final <> None.
+Proof.
+  intros Hmem Hbx HX HXx Hpf Hstk Hstkm Hpc Hnpc Hra Hrm Hsp Ha0 Ha1 Ha2 Ha3 Hregs Htr HD HU HL Hroom Hsafe.
+  destruct (getTrace initial) as [kL|] eqn:EkL; [clear Htr|congruence].
+  (* le code en mémoire, vu comme liste d'instructions *)
+  pose proof (bytes_program instrs_ctl p_funcs Hpf verify_ctl) as Hiff.
+  unfold binary_ctl in Hmem. seprewrite_in Hiff Hmem.
+  assert (Hsplit : (program RV32IM p_funcs instrs_ctl * mem_available stack_lo stack_hi * R * ptsto_bytes px bx *
+                     words st [x; v; un; u0])%sep (getMem initial)) by ecancel_assumption.
+  destruct Hsplit as (mrest & mH & Hms & Hrest & HW).
+  assert (Hlen : Z.of_nat (List.length binary_ctl) <= 2 ^ 32) by (rewrite (proj1 binary_ctl_facts); cbv; discriminate).
+  (* le pied mémoire du code contient toutes les adresses du code *)
+  assert (Hfoot : forall a, (exists i, 0 <= i < Z.of_nat (List.length binary_ctl) /\ a = Zmod.add p_funcs (bits.of_Z 32 i)) \/
+                            (exists i, 0 <= i < Z.of_nat (List.length bx) /\ a = Zmod.add px (bits.of_Z 32 i)) ->
+                  forall m, (program RV32IM p_funcs instrs_ctl * ptsto_bytes px bx)%sep m -> map.get m a <> None).
+  { intros a Ha m (m1 & m2 & [-> Hd] & H1 & H2).
+    apply (proj2 (Hiff _)) in H1. apply (bytes_map _ _ _ Hlen) in H1. apply (bytes_map _ _ _ Hbx) in H2.
+    rewrite map.get_putmany_dec. destruct (map.get m2 a) eqn:E2; [discriminate|].
+    destruct Ha as [(i & Hi & ->)|(i & Hi & ->)].
+    - rewrite H1. apply bytes_at; assumption.
+    - exfalso. rewrite H2 in E2. exact (bytes_at px bx i Hi Hbx E2). }
+  assert (Hmok : machine_ok (iset := RV32IM) p_funcs stack_lo stack_hi instrs_ctl mH R (ptsto_bytes px bx)
+                   (mkMetricRiscvMachine initial riscv.Platform.MetricLogging.EmptyMetricLog)).
+  { unfold machine_ok; cbn [getMachine getMem getXAddrs getPc getNextPc getRegs].
+    split.
+    { exists mrest, mH. split; [exact Hms|]. split; [exact Hrest|reflexivity]. }
+    split.
+    { intros a Ha. unfold of_list, elem_of.
+      assert (Hc : (program RV32IM p_funcs instrs_ctl * ptsto_bytes px bx)%sep
+                     (map.putmany (map.of_list_word_at p_funcs binary_ctl) (map.of_list_word_at px bx))).
+      { 
+        assert (Hcode : (program RV32IM p_funcs instrs_ctl * ptsto_bytes px bx * (mem_available stack_lo stack_hi * R *
+                          words st [x; v; un; u0]))%sep (getMem initial)) by (ecancel_assumption).
+        destruct Hcode as (mC & mD & _ & (mc & mx & [_ Hdis] & Hp & Hx) & _).
+        exists mc, mx. pose proof (bytes_map _ _ _ Hlen (proj2 (Hiff _) Hp)) as E1.
+        pose proof (bytes_map _ _ _ Hbx Hx) as E2. subst mc mx.
+        split; [split; [reflexivity|exact Hdis]|split; assumption]. }
+      destruct (Ha _ Hc) as [by_ Hb]. rewrite map.get_putmany_dec in Hb.
+      destruct (map.get (map.of_list_word_at (map := mem32) px bx) a) eqn:E2.
+      - rewrite map.get_of_list_word_at in E2; try exact _; try lia.
+        pose proof (proj1 (nth_error_Some bx (Z.to_nat (Zmod.unsigned (Zmod.sub a px))))
+                      ltac:(rewrite E2; discriminate)) as Hlt.
+        pose proof (bits.unsigned_range (Zmod.sub a px) ltac:(lia)) as Hpos.
+        specialize (HXx (Zmod.unsigned (Zmod.sub a px)) ltac:(lia)).
+        replace (Zmod.add px (bits.of_Z 32 (Zmod.unsigned (Zmod.sub a px)))) with a in HXx; [exact HXx|].
+        rewrite Zmod.of_Z_unsigned. ring.
+      - rewrite map.get_of_list_word_at in Hb; try exact _; try lia.
+        pose proof (proj1 (nth_error_Some binary_ctl (Z.to_nat (Zmod.unsigned (Zmod.sub a p_funcs))))
+                      ltac:(rewrite Hb; discriminate)) as Hlt.
+        pose proof (bits.unsigned_range (Zmod.sub a p_funcs) ltac:(lia)) as Hpos.
+        specialize (HX (Zmod.unsigned (Zmod.sub a p_funcs)) ltac:(lia)).
+        replace (Zmod.add p_funcs (bits.of_Z 32 (Zmod.unsigned (Zmod.sub a p_funcs)))) with a in HX; [exact HX|].
+        rewrite Zmod.of_Z_unsigned. ring. }
+    split.
+    { rewrite Hpc, (proj1 (proj2 binary_ctl_facts)). change (bits.of_Z 32 0) with (@Zmod.zero (2 ^ 32)).
+      rewrite Zmod.add_0_r. exact Hpf. }
+    split; [exact Hnpc|].
+    split; [exact Hregs|].
+    split; [exact Hsp|exact I]. }
+  destruct (ctl_run p_funcs stack_hi ret_addr nil kL) as (f & pick_sp & Run).
+  pose proof (ctl_step_call pick_sp st l um dm x v un u0 (getLog initial) mH nil HW HD HU HL Hroom Hsafe) as Hcall.
+  assert (Hcall' := SemanticsRelations.metricleakage_to_leakage_call _ _ _ _ _ _ _ Hcall).
+  assert (Hargs : arg_regs_contain (getRegs initial) [st; l; um; dm]).
+  { unfold arg_regs_contain. cbn [List.length]. let a := eval vm_compute in (List.firstn 4 (reg_class.all reg_class.arg))
+      in change (List.firstn 4 (reg_class.all reg_class.arg)) with a.
+    unfold map.getmany_of_list. cbn [List.map]. rewrite Ha0, Ha1, Ha2, Ha3. reflexivity. }
+  assert (Hdiv : req_stack_ctl <= Zmod.unsigned (Zmod.sub stack_hi stack_lo) / Memory.bytes_per_word 32).
+  { change (Memory.bytes_per_word 32) with 4. apply Z.div_le_lower_bound; lia. }
+  specialize (Run (getLog initial) mH [st; l; um; dm] bedrock2.MetricLogging.EmptyMetricLog _ _ stack_lo R (ptsto_bytes px bx)
+                (mkMetricRiscvMachine initial riscv.Platform.MetricLogging.EmptyMetricLog)
+                nodup_ctl (Hcall' _) entry_ctl_ok Hdiv Hstkm Hpc Hra Hrm Hargs eq_refl EkL eq_refl Hmok).
+  apply runsTo_steps in Run.
+  destruct Run as (n & mf & Hsteps & kH' & mH' & retvals & _ & (mc' & _ & Hpost) & Htrf & Hod & Hpcf & Hfin).
+  destruct Hpost as (_ & Hlog & r & HW' & Hr).
+  exists n, (getMachine mf), r.
+  split; [exact Hsteps|]. split; [exact Hpcf|]. split; [exact Hr|].
+  destruct Hfin as ((mrest' & mH'' & Hms' & Hrest' & <-) & HXf & _ & Hnpf & Hrf & _).
+  assert (Hf : (program RV32IM p_funcs instrs_ctl * mem_available stack_lo stack_hi * R * ptsto_bytes px bx *
+                 words st [x; v; un; r])%sep (getMem (getMachine mf))) by (exists mrest', mH'; auto).
+  assert (Hxf : forall a, (exists i, 0 <= i < Z.of_nat (List.length binary_ctl) /\ a = Zmod.add p_funcs (bits.of_Z 32 i)) \/
+                  (exists i, 0 <= i < Z.of_nat (List.length bx) /\ a = Zmod.add px (bits.of_Z 32 i)) ->
+                In a (getXAddrs (getMachine mf))).
+  { intros a Ha. apply HXf. intros m Hm. pose proof (Hfoot a Ha m Hm) as G.
+    destruct (map.get m a) as [b0|] eqn:E; [exists b0; reflexivity|contradiction]. }
+  split. { unfold binary_ctl. seprewrite Hiff. ecancel_assumption. }
+  split; [exact Hod|]. split; [exact Hlog|].
+  split; [rewrite Hr; apply filter_bound; lia|].
+  split.
+  { intros d Hd s'.
+  assert (Hs' : safe (Zmod.signed l) (Zmod.signed um) (Zmod.signed dm) s').
+  { unfold s'. rewrite Hr. apply filter_safe; try lia; assumption. }
+  split; [exact Hs'|]. apply (safe_in_track _ (Zmod.signed um) (Zmod.signed dm)); [lia|exact Hs'].
+  }
+  split; [rewrite <- Hpcf; exact Hnpf|].
+  split; [intros i Hi; apply Hxf; left; exists i; auto|].
+  split; [intros i Hi; apply Hxf; right; exists i; auto|].
+  split; [exact Hrf|]. rewrite Htrf. discriminate.
+Qed.
+
+(** Le théorème sur le binaire seul (sans code appelant). *)
 Theorem ctl_step_binary
   (initial : RM) (p_funcs stack_lo stack_hi ret_addr st l um dm x v un u0 : word) (R : mem32 -> Prop) :
   (* Mémoire : le binaire à [p_funcs], la pile, les 4 mots de [st] et le reste [R], deux à deux disjoints. *)
@@ -167,67 +331,16 @@ Theorem ctl_step_binary
        safe (Zmod.signed l) (Zmod.signed um) (Zmod.signed dm) s' /\ in_track (Zmod.signed l) s').
 Proof.
   intros Hmem HX Hpf Hstk Hstkm Hpc Hnpc Hra Hrm Hsp Ha0 Ha1 Ha2 Ha3 Hregs Htr HD HU HL Hroom Hsafe.
-  destruct (getTrace initial) as [kL|] eqn:EkL; [clear Htr|congruence].
-  (* le code en mémoire, vu comme liste d'instructions *)
-  pose proof (bytes_program instrs_ctl p_funcs Hpf verify_ctl) as Hiff.
-  unfold binary_ctl in Hmem. seprewrite_in Hiff Hmem.
-  assert (Hsplit : (program RV32IM p_funcs instrs_ctl * mem_available stack_lo stack_hi * R * words st [x; v; un; u0])%sep
-                     (getMem initial)) by ecancel_assumption.
-  destruct Hsplit as (mrest & mH & Hms & Hrest & HW).
-  assert (Hmok : machine_ok (iset := RV32IM) p_funcs stack_lo stack_hi instrs_ctl mH R (emp True)
-                   (mkMetricRiscvMachine initial riscv.Platform.MetricLogging.EmptyMetricLog)).
-  { unfold machine_ok; cbn [getMachine getMem getXAddrs getPc getNextPc getRegs].
-    split.
-    { exists mrest, mH. split; [exact Hms|]. split; [|reflexivity]. apply sep_emp_True_r. exact Hrest. }
-    split.
-    { intros a Ha. unfold of_list, elem_of.
-      assert (Hc : (program RV32IM p_funcs instrs_ctl * emp True)%sep (map.of_list_word_at p_funcs binary_ctl)).
-      { apply (proj2 (sep_emp_True_r _ _)). apply (proj1 (Hiff _)).
-        assert (Hlen : Z.of_nat (List.length binary_ctl) <= 2 ^ 32)
-          by (rewrite (proj1 binary_ctl_facts); cbv; discriminate).
-        exact (proj2 (array1_iff_eq_of_list_word_at (map := mem32) p_funcs binary_ctl Hlen _) eq_refl). }
-      destruct (Ha _ Hc) as [b Hb]. rewrite map.get_of_list_word_at in Hb; try exact _; try lia.
-      pose proof (proj1 (nth_error_Some binary_ctl (Z.to_nat (Zmod.unsigned (Zmod.sub a p_funcs))))
-                    ltac:(rewrite Hb; discriminate)) as Hlt.
-      pose proof (bits.unsigned_range (Zmod.sub a p_funcs) ltac:(lia)) as Hpos.
-      specialize (HX (Zmod.unsigned (Zmod.sub a p_funcs)) ltac:(lia)).
-      replace (Zmod.add p_funcs (bits.of_Z 32 (Zmod.unsigned (Zmod.sub a p_funcs)))) with a in HX; [exact HX|].
-      rewrite Zmod.of_Z_unsigned. ring. }
-    split.
-    { rewrite Hpc, (proj1 (proj2 binary_ctl_facts)). change (bits.of_Z 32 0) with (@Zmod.zero (2 ^ 32)).
-      rewrite Zmod.add_0_r. exact Hpf. }
-    split; [exact Hnpc|].
-    split; [exact Hregs|].
-    split; [exact Hsp|exact I]. }
-  destruct (ctl_run p_funcs stack_hi ret_addr nil kL) as (f & pick_sp & Run).
-  pose proof (ctl_step_call pick_sp st l um dm x v un u0 (getLog initial) mH nil HW HD HU HL Hroom Hsafe) as Hcall.
-  assert (Hcall' := SemanticsRelations.metricleakage_to_leakage_call _ _ _ _ _ _ _ Hcall).
-  assert (Hargs : arg_regs_contain (getRegs initial) [st; l; um; dm]).
-  { unfold arg_regs_contain. cbn [List.length]. let a := eval vm_compute in (List.firstn 4 (reg_class.all reg_class.arg))
-      in change (List.firstn 4 (reg_class.all reg_class.arg)) with a.
-    unfold map.getmany_of_list. cbn [List.map]. rewrite Ha0, Ha1, Ha2, Ha3. reflexivity. }
-  assert (Hdiv : req_stack_ctl <= Zmod.unsigned (Zmod.sub stack_hi stack_lo) / Memory.bytes_per_word 32).
-  { change (Memory.bytes_per_word 32) with 4. apply Z.div_le_lower_bound; lia. }
-  specialize (Run (getLog initial) mH [st; l; um; dm] bedrock2.MetricLogging.EmptyMetricLog _ _ stack_lo R (emp True)
-                (mkMetricRiscvMachine initial riscv.Platform.MetricLogging.EmptyMetricLog)
-                nodup_ctl (Hcall' _) entry_ctl_ok Hdiv Hstkm Hpc Hra Hrm Hargs eq_refl EkL eq_refl Hmok).
-  apply runsTo_steps in Run.
-  destruct Run as (n & mf & Hsteps & kH' & mH' & retvals & _ & (mc' & _ & Hpost) & _ & Hod & Hpcf & Hfin).
-  destruct Hpost as (_ & Hlog & r & HW' & Hr).
-  exists n, (getMachine mf), r.
-  split; [exact Hsteps|]. split; [exact Hpcf|]. split; [exact Hr|].
-  split.
-  { destruct Hfin as ((mrest' & mH'' & Hms' & Hrest' & <-) & _).
-    apply (proj1 (sep_emp_True_r _ _)) in Hrest'.
-    assert (Hf : (program RV32IM p_funcs instrs_ctl * mem_available stack_lo stack_hi * R * words st [x; v; un; r])%sep
-                   (getMem (getMachine mf))) by (exists mrest', mH'; auto).
-    unfold binary_ctl. seprewrite Hiff. ecancel_assumption. }
-  split; [exact Hod|]. split; [exact Hlog|].
-  split; [rewrite Hr; apply filter_bound; lia|].
-  intros d Hd s'.
-  assert (Hs' : safe (Zmod.signed l) (Zmod.signed um) (Zmod.signed dm) s').
-  { unfold s'. rewrite Hr. apply filter_safe; try lia; assumption. }
-  split; [exact Hs'|]. apply (safe_in_track _ (Zmod.signed um) (Zmod.signed dm)); [lia|exact Hs'].
+  assert (Hmem' : (ptsto_bytes p_funcs binary_ctl * mem_available stack_lo stack_hi * words st [x; v; un; u0] * R *
+                    ptsto_bytes p_funcs [])%sep (getMem initial))
+    by exact (proj2 (sep_emp_True_r _ _) Hmem).
+  destruct (ctl_step_binary_ext initial p_funcs stack_lo stack_hi ret_addr st l um dm x v un u0 p_funcs [] R Hmem'
+              ltac:(cbn; lia) HX ltac:(cbn; intros; lia) Hpf Hstk Hstkm Hpc Hnpc Hra Hrm Hsp Ha0 Ha1 Ha2 Ha3 Hregs Htr HD HU HL
+              Hroom Hsafe) as (n & final & r & Hs & Hpcf & Hr & Hm & Hod & Hlog & Hb & Hsf & _).
+  exists n, final, r.
+  split; [exact Hs|]. split; [exact Hpcf|]. split; [exact Hr|].
+  split; [exact (proj1 (sep_emp_True_r _ _) Hm)|].
+  split; [exact Hod|]. split; [exact Hlog|]. split; [exact Hb|exact Hsf].
 Qed.
 
 Print Assumptions ctl_step_binary.

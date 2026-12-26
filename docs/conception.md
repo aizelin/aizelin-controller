@@ -40,6 +40,33 @@ Conclusion : après un nombre fini de pas sans échec, `pc` = adresse de retour 
 
 `proofs/ControllerWitness.v` construit un état qui vérifie ces hypothèses, pour tout (`x`, `v`) de `safe`, avec L = 10000, U = 100, D = 10 (`ctl_step_binary_init`), et calcule deux exécutions sans passer par le compilateur prouvé.
 
+## Boucle et démarrage
+Programme (`src/ControllerBoot.v`, 11 instructions à l'adresse 0, puis `ctl_step` à l'adresse 44) : fixer `sp` ; puis sans fin charger les arguments, appeler `ctl_step` sur le bloc d'entrées-sorties, écrire 1 dans `strobe`, attendre que `strobe` revienne à 0.
+
+| Adresse | Contenu | Écrit par |
+|---|---|---|
+| 0 à 1007 | amorce et `ctl_step` | personne |
+| 1008 à 1263 | pile (64 mots, 50 requis) | programme |
+| 1264, 1268, 1272 | capteur : `x`, `v`, commande nominale | environnement |
+| 1276 | actionneur : commande appliquée | programme |
+| 1280 | `strobe` | programme (1), environnement (0) |
+| 1284, 1288, 1292 | L, U, D | personne |
+
+Environnement : un pas n'est possible que si `strobe` = 1, avec un délai quelconque. Il lit la commande `u` à 1276, choisit `d` (|d| ≤ D) et la commande nominale suivante, avance le chariot d'un pas (`plant`), écrit le nouvel état dans le capteur et remet `strobe` à 0. Le système bouclé entrelace librement ces pas et ceux du processeur.
+
+État initial : `pc` = 0, `nextPc` = 4, 31 registres définis de valeurs quelconques, pile et actionneur quelconques, capteur égal à l'état du chariot, dans `safe` (tout état au repos sur la piste), `strobe` = 0.
+
+Invariant : le chariot est dans `safe`, et le processeur atteint en un nombre fini de pas, `strobe` restant à 0 en chemin, un état d'attente (`pc` dans la boucle d'attente, `strobe` = 1, actionneur égal à `filter`). L'environnement ne peut donc agir que dans un état d'attente. Il tient à l'état initial (chemin : `sp`, un tour de boucle), sur la boucle d'attente (les deux instructions, avant ou après le pas d'environnement) et après un pas d'environnement (chemin : fin d'attente, saut, un tour de boucle).
+
+`strobe` reste à 0 pendant `ctl_step` : la preuve du compilateur est appliquée à la mémoire privée du mot `strobe`, et un pas riscv-coq qui réussit sur une mémoire réussit à l'identique sur une mémoire plus grande (`proofs/ControllerFrame.v`), sans toucher les adresses ajoutées.
+
+Théorèmes (`proofs/ControllerLoop.v`), pour tous L, U, D tels que 0 ≤ D < U ≤ 8191, 0 ≤ L ≤ 32767 et 2·margin ≤ L :
+- `loop_safe` : à toute étape atteinte depuis le reset, le chariot est dans `safe` et sur la piste, le processeur n'échoue pas, et quand `strobe` = 1 l'actionneur porte `filter` appliqué à la mesure et à la commande nominale du capteur ;
+- `loop_progress` : de toute étape atteinte, un nombre fini de pas du processeur publie une commande (`strobe` = 1) ;
+- `loop_follows_model` : toute suite de perturbations admissibles et de commandes nominales produit la trajectoire du modèle.
+
+Témoin et contre-épreuve (`proofs/ControllerLoopWitness.v`, L = 10000, U = 100, D = 10) : un état au reset concret vérifie toutes les hypothèses. Depuis (9800, 0), avec la commande nominale +100 et la perturbation +10, l'exécution calculée applique la nominale, puis la remplace, et mène à (9930, 20). Avec une amorce dont deux instructions copient la nominale dans l'actionneur sans appeler `ctl_step`, le même environnement mène à (10130, 220), hors de la piste.
+
 ## Gardes affaiblies
 `spec/TestController.v` calcule les sorties de piste pour deux variantes : vérifier seulement la position suivante (sans distance d'arrêt), et ignorer la perturbation.
 

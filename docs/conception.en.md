@@ -40,6 +40,33 @@ Conclusion: after finitely many steps without failure, `pc` = return address; th
 
 `proofs/ControllerWitness.v` builds a state satisfying these hypotheses, for every (`x`, `v`) in `safe`, with L = 10000, U = 100, D = 10 (`ctl_step_binary_init`), and computes two executions without using the verified compiler.
 
+## Loop and startup
+Program (`src/ControllerBoot.v`, 11 instructions at address 0, then `ctl_step` at address 44): set `sp`; then forever load the arguments, call `ctl_step` on the input/output block, write 1 to `strobe`, wait for `strobe` to go back to 0.
+
+| Address | Content | Written by |
+|---|---|---|
+| 0 to 1007 | boot code and `ctl_step` | nobody |
+| 1008 to 1263 | stack (64 words, 50 required) | program |
+| 1264, 1268, 1272 | sensor: `x`, `v`, nominal command | environment |
+| 1276 | actuator: applied command | program |
+| 1280 | `strobe` | program (1), environment (0) |
+| 1284, 1288, 1292 | L, U, D | nobody |
+
+Environment: a step is possible only when `strobe` = 1, after an arbitrary delay. It reads the command `u` at 1276, chooses `d` (|d| ≤ D) and the next nominal command, moves the cart by one step (`plant`), writes the new state to the sensor and sets `strobe` back to 0. The closed-loop system interleaves these steps freely with the processor steps.
+
+Initial state: `pc` = 0, `nextPc` = 4, 31 registers defined with arbitrary values, arbitrary stack and actuator, sensor equal to the state of the cart, in `safe` (any resting state on the track), `strobe` = 0.
+
+Invariant: the cart is in `safe`, and the processor reaches in a finite number of steps, with `strobe` staying at 0 on the way, a waiting state (`pc` in the wait loop, `strobe` = 1, actuator equal to `filter`). The environment can therefore act only in a waiting state. It holds in the initial state (path: `sp`, one turn of the loop), on the wait loop (both instructions, before or after the environment step) and after an environment step (path: end of the wait, jump, one turn of the loop).
+
+`strobe` stays at 0 during `ctl_step`: the compiler proof is applied to the memory without the `strobe` word, and a riscv-coq step that succeeds on a memory succeeds identically on a larger one (`proofs/ControllerFrame.v`), without touching the added addresses.
+
+Theorems (`proofs/ControllerLoop.v`), for all L, U, D with 0 ≤ D < U ≤ 8191, 0 ≤ L ≤ 32767 and 2·margin ≤ L:
+- `loop_safe`: at every step reached from reset, the cart is in `safe` and on the track, the processor does not fail, and when `strobe` = 1 the actuator holds `filter` applied to the measurement and nominal command of the sensor;
+- `loop_progress`: from every reached step, a finite number of processor steps publishes a command (`strobe` = 1);
+- `loop_follows_model`: every sequence of admissible disturbances and nominal commands produces the trajectory of the model.
+
+Witness and counter-proof (`proofs/ControllerLoopWitness.v`, L = 10000, U = 100, D = 10): a concrete reset state satisfies every hypothesis. From (9800, 0), with nominal command +100 and disturbance +10, the computed execution applies the nominal command, then overrides it, and reaches (9930, 20). With boot code in which two instructions copy the nominal command to the actuator without calling `ctl_step`, the same environment reaches (10130, 220), off the track.
+
 ## Weakened guards
 `spec/TestController.v` computes the track departures of two variants: checking only the next position (no stopping distance), and ignoring the disturbance.
 

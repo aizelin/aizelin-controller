@@ -26,6 +26,18 @@ Condition sur les paramètres : 2·margin ≤ L, avec margin = 2D + dist(2D). El
 - Exactitude de la garde : le filtre ne remplace la commande que si une perturbation admissible ferait sortir de `safe` (`filter_minimal`).
 - Maximalité : hors de `safe`, une perturbation constante sort le chariot de la piste quelle que soit la loi de commande (`safe_iff_viable`). L'invariant n'est donc pas une approximation prudente : c'est le plus grand ensemble sûr.
 
+## Capteur imparfait (spécification seulement)
+`spec/NoisyController.v` : le filtre ne voit qu'une mesure (xm, vm) avec |xm − x| ≤ e et |vm − v| ≤ f, erreurs choisies à chaque pas par l'adversaire. Le code bedrock2, le binaire et la boucle réalisent le filtre pour capteur exact : ce qui suit ne porte pas sur eux.
+
+- Invariant : `safe`, inchangé, sur l'état vrai.
+- Garde : la commande est acceptée si tout état compatible avec la mesure reste dans `safe` ; deux coins suffisent, (xm − e, vm − f) avec d = −D et (xm + e, vm + f) avec d = D (`nokb_exact`, `nfilter_minimal`).
+- Repli : viser la vitesse D + f vers le milieu, au lieu de D. La vitesse vraie obtenue est alors entre 0 et 2(D + f), ou le freinage est maximal (`nbackup_safe`).
+- Condition : 2·M + 2e ≤ L, avec M = 2(D + f) + dist(2(D + f)). Elle est suffisante ; sa nécessité n'est pas étudiée.
+- Résultats : `nfilter_safe`, `nrun_in_track` ; `safe_iff_nviable` : sous cette condition, `safe` est aussi l'ensemble des états d'où une loi bornée, fonction de la mesure courante, tient la piste. Avec e = f = 0, c'est le filtre de `Controller.v` (`nfilter_exact_sensor`).
+- Retard d'un pas : le filtre reçoit la mesure de l'état précédent et prédit l'état courant avec sa propre commande précédente et d = 0. L'erreur de cette estimation est au plus e + f + D en position et f + D en vitesse : le résultat précédent s'applique avec ces bornes (`drun_in_track`). L'estimation initiale doit les respecter. Un retard plus long ou une mesure perdue ne sont pas traités.
+
+Témoin et cas fautifs (`spec/TestNoisyController.v`, L = 100, U = 5, D = 2) : depuis (50, 0), avec une erreur d'une unité sur la seule position, le filtre de `Controller.v` mène à (−1, −2) en 7 pas ; sur la seule vitesse, à (−1, −5) en 6 pas. Il sort aussi avec un pas de retard et un capteur exact, avec ou sans prédiction. Le filtre renforcé reste sur la piste.
+
 ## Théorème sur le binaire
 `ctl_step_binary` (`proofs/ControllerE2E.v`) compose la preuve du code bedrock2 (`proofs/CtlStep.v`) avec la correction du compilateur (`compiler_correct_wp`). Il porte sur les 964 octets `binary_ctl` et sur `Run.run1 RV32IM` de la machine `Minimal` de riscv-coq.
 
@@ -71,4 +83,4 @@ Témoin et contre-épreuve (`proofs/ControllerLoopWitness.v`, L = 10000, U = 100
 `spec/TestController.v` calcule les sorties de piste pour deux variantes : vérifier seulement la position suivante (sans distance d'arrêt), et ignorer la perturbation.
 
 ## Hors périmètre
-Le modèle est le modèle : pas de dynamique continue, de latence de capteur, de bruit de mesure, ni de saturation de vitesse. Les valeurs sont des entiers dans les unités du capteur.
+Le modèle est le modèle : pas de dynamique continue ni de saturation de vitesse. Bruit de mesure borné et retard d'un pas : dans la spécification seulement, pas dans le code ni le binaire. Les valeurs sont des entiers dans les unités du capteur.

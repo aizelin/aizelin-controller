@@ -26,6 +26,18 @@ Parameter condition: 2·margin ≤ L, with margin = 2D + dist(2D). It guarantees
 - Exactness of the guard: the filter overrides the command only if some admissible disturbance would leave `safe` (`filter_minimal`).
 - Maximality: outside `safe`, a constant disturbance drives the cart off the track under any control law (`safe_iff_viable`). The invariant is therefore not a conservative approximation: it is the largest safe set.
 
+## Imperfect sensor (specification only)
+`spec/NoisyController.v`: the filter only sees a measurement (xm, vm) with |xm − x| ≤ e and |vm − v| ≤ f, errors chosen at each step by the adversary. The bedrock2 code, the binary and the loop implement the exact-sensor filter: what follows is not about them.
+
+- Invariant: `safe`, unchanged, on the true state.
+- Guard: the command is accepted if every state compatible with the measurement stays in `safe`; two corners suffice, (xm − e, vm − f) with d = −D and (xm + e, vm + f) with d = D (`nokb_exact`, `nfilter_minimal`).
+- Backup: aim for speed D + f towards the middle, instead of D. The true speed obtained is then between 0 and 2(D + f), or braking is maximal (`nbackup_safe`).
+- Condition: 2·M + 2e ≤ L, with M = 2(D + f) + dist(2(D + f)). It is sufficient; its necessity is not studied.
+- Results: `nfilter_safe`, `nrun_in_track`; `safe_iff_nviable`: under this condition, `safe` is also the set of states from which a bounded law, a function of the current measurement, keeps the track. With e = f = 0, this is the filter of `Controller.v` (`nfilter_exact_sensor`).
+- One-step delay: the filter receives the measurement of the previous state and predicts the current one from its own previous command and d = 0. The error of this estimate is at most e + f + D on position and f + D on speed: the previous result applies with these bounds (`drun_in_track`). The initial estimate must satisfy them. A longer delay or a lost measurement is not covered.
+
+Witness and faulty cases (`spec/TestNoisyController.v`, L = 100, U = 5, D = 2): from (50, 0), with a one-unit error on position only, the filter of `Controller.v` reaches (−1, −2) in 7 steps; on speed only, (−1, −5) in 6 steps. It also leaves the track with a one-step delay and an exact sensor, with or without prediction. The strengthened filter stays on the track.
+
 ## Theorem on the binary
 `ctl_step_binary` (`proofs/ControllerE2E.v`) composes the proof of the bedrock2 code (`proofs/CtlStep.v`) with compiler correctness (`compiler_correct_wp`). It is about the 964 bytes `binary_ctl` and `Run.run1 RV32IM` of riscv-coq's `Minimal` machine.
 
@@ -71,4 +83,4 @@ Witness and counter-proof (`proofs/ControllerLoopWitness.v`, L = 10000, U = 100,
 `spec/TestController.v` computes the track departures of two variants: checking only the next position (no stopping distance), and ignoring the disturbance.
 
 ## Out of scope
-The model is the model: no continuous dynamics, sensor latency, measurement noise or speed saturation. Values are integers in sensor units.
+The model is the model: no continuous dynamics or speed saturation. Bounded measurement noise and a one-step delay: in the specification only, not in the code or the binary. Values are integers in sensor units.

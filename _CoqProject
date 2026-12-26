@@ -1,3 +1,5 @@
 -Q spec AizelinController
 spec/Controller.v
 spec/TestController.v
+spec/NoisyController.v
+spec/TestNoisyController.v

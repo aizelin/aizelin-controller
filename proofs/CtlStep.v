@@ -130,6 +130,8 @@ Ltac subst_lets := repeat match goal with x := _ : word |- _ => subst x end.
 Section WithParameters.
   Context {mem: map.map word Byte.byte} {mem_ok: map.ok mem}.
   Context {pick_sp: PickSp}.
+  (* Le code n'appelle aucun [interact] : les preuves valent pour toute spécification externe. *)
+  Context {ext_spec: LeakageSemantics.ExtSpec} {ext_spec_ok: LeakageSemantics.ext_spec.ok ext_spec}.
 
   (** Tableau de mots de 32 bits. *)
   Local Notation words a ws := (array scalar32 (bits.of_Z 32 4) a ws).

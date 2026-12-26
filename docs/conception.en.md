@@ -63,7 +63,7 @@ Invariant: the cart is in `safe`, and the processor reaches in a finite number o
 Theorems (`proofs/ControllerLoop.v`), for all L, U, D with 0 ≤ D < U ≤ 8191, 0 ≤ L ≤ 32767 and 2·margin ≤ L:
 - `loop_safe`: at every step reached from reset, the cart is in `safe` and on the track, the processor does not fail, and when `strobe` = 1 the actuator holds `filter` applied to the measurement and nominal command of the sensor;
 - `loop_progress`: from every reached step, a finite number of processor steps publishes a command (`strobe` = 1);
-- `loop_follows_model`: every sequence of admissible disturbances and nominal commands produces the trajectory of the model.
+- `loop_follows_model`: for every sequence of admissible disturbances and nominal commands, there exists an execution from reset that reaches the state given by the model.
 
 Witness and counter-proof (`proofs/ControllerLoopWitness.v`, L = 10000, U = 100, D = 10): a concrete reset state satisfies every hypothesis. From (9800, 0), with nominal command +100 and disturbance +10, the computed execution applies the nominal command, then overrides it, and reaches (9930, 20). With boot code in which two instructions copy the nominal command to the actuator without calling `ctl_step`, the same environment reaches (10130, 220), off the track.
 

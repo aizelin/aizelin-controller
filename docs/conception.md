@@ -63,7 +63,7 @@ Invariant : le chariot est dans `safe`, et le processeur atteint en un nombre fi
 Théorèmes (`proofs/ControllerLoop.v`), pour tous L, U, D tels que 0 ≤ D < U ≤ 8191, 0 ≤ L ≤ 32767 et 2·margin ≤ L :
 - `loop_safe` : à toute étape atteinte depuis le reset, le chariot est dans `safe` et sur la piste, le processeur n'échoue pas, et quand `strobe` = 1 l'actionneur porte `filter` appliqué à la mesure et à la commande nominale du capteur ;
 - `loop_progress` : de toute étape atteinte, un nombre fini de pas du processeur publie une commande (`strobe` = 1) ;
-- `loop_follows_model` : toute suite de perturbations admissibles et de commandes nominales produit la trajectoire du modèle.
+- `loop_follows_model` : pour toute suite de perturbations admissibles et de commandes nominales, il existe une exécution depuis le reset qui mène à l'état que donne le modèle.
 
 Témoin et contre-épreuve (`proofs/ControllerLoopWitness.v`, L = 10000, U = 100, D = 10) : un état au reset concret vérifie toutes les hypothèses. Depuis (9800, 0), avec la commande nominale +100 et la perturbation +10, l'exécution calculée applique la nominale, puis la remplace, et mène à (9930, 20). Avec une amorce dont deux instructions copient la nominale dans l'actionneur sans appeler `ctl_step`, le même environnement mène à (10130, 220), hors de la piste.
 

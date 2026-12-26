@@ -6,6 +6,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export PATH="${ROCQ_BIN:-$HOME/.opam/riscv-verified/bin}:$PATH" TERM=dumb
 ulimit -c 0
 cd "$root"
+python3 scripts/test-check.py
 python3 scripts/check-rocq.py sources spec/*.v
 out=$(mktemp); trap 'rm -f "$out"' EXIT
 for f in spec/Controller.v spec/TestController.v spec/NoisyController.v spec/TestNoisyController.v; do

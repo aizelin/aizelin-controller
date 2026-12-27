@@ -1,3 +1,5 @@
+> **Ce projet a déménagé** dans [aizelin-modules/controller](https://github.com/aizelin/aizelin-modules/tree/main/controller). Ce dépôt est archivé.
+
 <div align="center">
 
 # aizelin-controller

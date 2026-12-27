@@ -1,3 +1,5 @@
+> **This project has moved** to [aizelin-modules/controller](https://github.com/aizelin/aizelin-modules/tree/main/controller). This repository is archived.
+
 <div align="center">
 
 # aizelin-controller
